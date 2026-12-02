@@ -10,6 +10,8 @@ The two controllers communicate using ESP-NOW.
 
 **Note:** This document reconstructs the original prototype wiring from the Arduino firmware, project footage, and assembly notes. Some physical connections have not been independently verified against the original hardware.
 
+**Correction:** The resistor value shown in the original prototype video (50kΩ) is incorrect. The actual configuration uses two 100kΩ resistors connected in series, resulting in a total resistance of 200kΩ per foot.
+
 ## 2. Hardware Components
 
 The following components are used in the system.
@@ -24,7 +26,7 @@ The following components are used in the system.
 | Jumper wires / connecting cables | As required | — |
 | Power supply | As required | — |
 
-Two 100kΩ resistors are connected in parallel for each foot, resulting in an equivalent resistance of 50kΩ.
+Two 100kΩ resistors are connected in series for each foot, resulting in an equivalent resistance of 200kΩ.
 
 ## 3. ESP32-C3 to CD74HC4067 Wiring
 
@@ -74,24 +76,22 @@ These are logical channel numbers. The physical positions of the sensors on the 
 
 ### Analog Measurement Circuit
 
-The original prototype used a nominal 50kΩ pull-up resistance connected between 3.3V and the multiplexer SIG terminal.
+The original prototype used a nominal 200kΩ pull-up resistance connected between 3.3V and the multiplexer SIG terminal.
 
-Since a 50kΩ resistor was not available, two 100kΩ resistors were connected in parallel.
+The 200kΩ resistance was achieved by connecting two 100kΩ resistors in series.
 
 Equivalent resistance:
 
-`100kΩ || 100kΩ = 50kΩ`
+`100kΩ + 100kΩ = 200kΩ`
 
 **Reconstructed circuit:**
 
 ```text
                  3.3V
                    |
-              +----+----+
-              |         |
-            100kΩ     100kΩ
-              |         |
-              +----+----+
+                 100kΩ
+                   |
+                 100kΩ
                    |
                    +---------- ESP32-C3 GPIO 0 (ADC)
                    |
@@ -106,17 +106,33 @@ Equivalent resistance:
 
 The pressure sensor common return is assumed to be connected to GND. This connection should be verified against the original hardware.
 
-Under this configuration, the pressure sensor and the 50kΩ pull-up resistance form a voltage divider.
+Under this configuration, the pressure sensor and the 200kΩ pull-up resistance form a voltage divider.
 
 As pressure increases, the resistance of a typical FSR decreases, causing the ADC voltage to decrease.
 
 The approximate relationship is:
 
-`V_ADC = 3.3 × R_FSR / (R_FSR + 50,000)`
+`V_ADC = 3.3 × R_FSR / (R_FSR + 200,000)`
 
 where `R_FSR` is the resistance of the selected pressure sensor in ohms.
 
 This relationship assumes the sensor behaves as a resistive element and other loading effects are negligible.
+
+### ADC Reading Behavior
+
+In the original prototype, the raw ADC readings were approximately 4095 when no pressure was applied.
+
+When pressure was applied to a sensor, its ADC reading decreased.
+
+- No pressure: ADC reading close to 4095.
+- Increasing pressure: decreasing ADC reading.
+- Releasing pressure: ADC reading returns toward its idle value.
+
+Small fluctuations in other sensor channels were occasionally observed during individual sensor pressure tests.
+
+The actual ADC readings may vary depending on the sensor characteristics, reference resistance, ADC configuration, wiring, and sampling timing.
+
+The 200kΩ resistance is the value used in this prototype and is not necessarily the optimal value for every FSR sensor.
 
 ### Why Use a Shared Pull-up Resistor?
 
@@ -128,7 +144,7 @@ Each foot therefore uses:
 
 - 16 pressure sensing channels
 - 1 analog multiplexer
-- 2 parallel 100kΩ resistors, equivalent to 50kΩ
+- 2 series-connected 100kΩ resistors, equivalent to 200kΩ
 - 1 ESP32-C3 ADC input
 
 ## 5. ESP32-C3 to MicroSD Module Wiring
@@ -168,7 +184,7 @@ Verify the role definitions, peer addresses, and logging configuration before up
 1. Connect the ESP32-C3 to the CD74HC4067 using the GPIO assignments in Section 3.
 2. Connect the 16 pressure sensor signal lines to multiplexer channels C0–C15.
 3. Connect the pressure sensor common return to GND, if using the reconstructed circuit in Section 4.
-4. Connect two 100kΩ resistors in parallel between 3.3V and MUX SIG.
+4. Connect two 100kΩ resistors in series between 3.3V and MUX SIG, resulting in a total resistance of 200kΩ.
 5. Connect MUX SIG to ESP32-C3 GPIO 0.
 6. Connect the multiplexer power and ground terminals.
 7. Connect the MicroSD module where required by the logging configuration.
@@ -197,7 +213,7 @@ This is an experimental DIY prototype, not a validated medical or commercial mea
 Before reproducing the hardware:
 
 - Confirm the pressure sensor electrical characteristics.
-- Verify the sensor return connection and the 50kΩ pull-up circuit.
+- Verify the sensor return connection and the 200kΩ pull-up circuit.
 - Verify the physical sensor-to-channel mapping.
 - Check the ESP32-C3 GPIO assignments against the firmware version being used.
 - Confirm power supply compatibility and battery safety.
@@ -209,5 +225,3 @@ The original wiring guide was reconstructed after the prototype was built. Pleas
 
 - **Source code:** https://github.com/Brilliant-Star-ch/Insole-Pressure-Sensor
 - **Prototype video:** https://youtu.be/FMhggBEbbYE
-
-Feel free to open a GitHub issue if you have questions about the hardware or firmware.
